@@ -72,10 +72,9 @@ static camera_config_t camera_config = {
 
 enum class Color {Red, Blue, Black, Brown, Other, _NUM_COLORS};
 
-
-
-
 constexpr auto _NumColors = static_cast<std::underlying_type_t<Color>>(Color::_NUM_COLORS);
+constexpr std::array<Color, 2> ballColors = {Color::Red, Color::Blue};
+
 struct colorStringsStruct {
     static constexpr std::array<std::string_view, _NumColors> rawStrings{{
         "Red", "Blue", "Black", "Brown", "Other"
@@ -138,12 +137,19 @@ struct ImgArea {
     int left;
     int right;
     
-    static void reset(ImgArea& area) {
+    void nullArea() {
         // Starts inverted
-        area.top = 0;
-        area.bottom = IMG_HEIGHT - 1;
-        area.left = 0;
-        area.right = IMG_WIDTH - 1;
+        this->top = IMG_HEIGHT-1;
+        this->bottom = 0;
+        this->left = IMG_WIDTH-1;
+        this->right = 0;
+    }
+
+    void fullArea() {
+        this->top = 0;
+        this->bottom = IMG_HEIGHT-1;
+        this->left = 0;
+        this->right = 0;
     }
 };
 
@@ -203,8 +209,24 @@ struct MyFuncTimer {
 };
 
 struct Coordinate {
-    uint16_t x, y;
+    int x, y;
 };
+
+constexpr std::array<Coordinate, 13> testPointsForColor{{
+    {0,0},
+    {0, MIN_RAD/4*1},
+    {0, MIN_RAD/4*2},
+    {0, MIN_RAD/4*3},
+    {0, -MIN_RAD/4*1},
+    {0, -MIN_RAD/4*2},
+    {0, -MIN_RAD/4*3},
+    {MIN_RAD/3*1, 0},
+    {MIN_RAD/3*2, 0},
+    {MIN_RAD/3*3, 0},
+    {-MIN_RAD/3*1, 0},
+    {-MIN_RAD/3*2, 0},
+    {-MIN_RAD/3*3, 0}
+}};
 
 struct Pixel {
     uint16_t x=0,y=0,i=0;
@@ -213,7 +235,7 @@ struct Pixel {
 struct Ball {
     uint16_t x=0,y=0,r=0,i=0;
     Color color;
-    Ball(const Pixel& p, uint16_t rad):
+    Ball(const Pixel p, const uint16_t rad):
         x(p.x), y(p.y), r(rad), i(p.i){}
 };
 
@@ -497,7 +519,6 @@ void pixelsAboveThreshold(camera_fb_t *img, std::vector<Pixel> *pixels, const in
             pixels->emplace_back(x,y,*ptr);
         }
     }
-    std::sort(pixels->begin(), pixels->end(), [](const Pixel& a, const Pixel& b) {return a.i > b.i;});
 }
 
 void convertToGrayScale(camera_fb_t *pIn, camera_fb_t *pOut, bool weighted=false) {
@@ -511,7 +532,7 @@ void convertToGrayScale(camera_fb_t *pIn, camera_fb_t *pOut, bool weighted=false
     }
 }
 
-void applyMask(camera_fb_t* pInImg, camera_fb_t *pMaskImg, int threshold, const std::array<uint8_t, 3> *color, uint8_t alpha = 100) {
+void applyMask(camera_fb_t* pInImg, camera_fb_t *pMaskImg, int threshold, const std::array<uint8_t, 3> *color, uint8_t alpha = 255) {
     if (pMaskImg->format != PIXFORMAT_GRAYSCALE) logErrorAndRestart("[applyMask()]: maskImg not grayscale");
     if (pInImg->format != PIXFORMAT_RGB888) logErrorAndRestart("[applyMask()]: Format not supported for pInImg/pOutImg");
     // if (channel > 3) logErrorAndRestart("[applyMask()]: Channel Invalid");
@@ -520,23 +541,37 @@ void applyMask(camera_fb_t* pInImg, camera_fb_t *pMaskImg, int threshold, const 
 
     uint8_t *pIn = pInImg->buf, *pMask = pMaskImg->buf;
     for (; pMask-pMaskImg->buf < pMaskImg->len; pIn+=3, pMask++) {
-        if (*pMask > threshold) {
-            if (color == nullptr) {
-                pIn[0] = (a * *pMask + (100-a) * pIn[0]) / 100;
-                pIn[1] = (a * *pMask + (100-a) * pIn[1]) / 100;
-                pIn[2] = (a * *pMask + (100-a) * pIn[2]) / 100;
-            }
-            else {
-                pIn[0] = (a * *pMask * (*color)[0] / 255 + (100-a) * pIn[0]) / 100;
-                pIn[1] = (a * *pMask * (*color)[1] / 255 + (100-a) * pIn[1]) / 100;
-                pIn[2] = (a * *pMask * (*color)[2] / 255 + (100-a) * pIn[2]) / 100;
-            }
+        // if (color == nullptr) {
+        //     pIn[0] = (a * *pMask + (100-a) * pIn[0]) / 100;
+        //     pIn[1] = (a * *pMask + (100-a) * pIn[1]) / 100;
+        //     pIn[2] = (a * *pMask + (100-a) * pIn[2]) / 100;
+        // }
+        // else {
+        //     pIn[0] = (a * *pMask * (*color)[0] / 255 + (100-a) * pIn[0]) / 100;
+        //     pIn[1] = (a * *pMask * (*color)[1] / 255 + (100-a) * pIn[1]) / 100;
+        //     pIn[2] = (a * *pMask * (*color)[2] / 255 + (100-a) * pIn[2]) / 100;
+        // }
+        if (color == nullptr) {
+            // pIn[0] = 255 - (255 - pIn[0]) * (255*256+255 - a * *pMask) / 256 / 256;
+            pIn[0] = (a * *pMask + (100-a) * pIn[0]) / 100;
+            pIn[1] = (a * *pMask + (100-a) * pIn[1]) / 100;
+            pIn[2] = (a * *pMask + (100-a) * pIn[2]) / 100;
+        }
+        else {
+            pIn[0] = (a * *pMask * (*color)[0] / 255 + (100-a) * pIn[0]) / 100;
+            pIn[1] = (a * *pMask * (*color)[1] / 255 + (100-a) * pIn[1]) / 100;
+            pIn[2] = (a * *pMask * (*color)[2] / 255 + (100-a) * pIn[2]) / 100;
         }
     }
 } 
 
 
 void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgArea *area = nullptr) {
+    // TODO: Non-Linear Compression / Clamping
+    // TODO: Opponent Color / Chromaticity (Compare difference between channels; Cancels switches to white/black/shades)
+    // TODO: Luminance-Invariant (Weber Contrast) Normalization: differences in lower brightness is higher weighted
+    // TODO: Increase Kernel Size: decreases effect of blur/gradual changes
+    Timer timer("calculateGradBuffer");
     resetImg(img2); 
     
     resetImg(&uint16Img);
@@ -589,19 +624,169 @@ void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgArea *area = nu
                         -((int16_t)rgb[x0y2+offset]) - 2*((int16_t)rgb[x1y2+offset]) - ((int16_t)rgb[x2y2+offset]));
             };
       
-            gradE[y1+x1] = max({
-                (sobel_gx(0)+sobel_gy(0))/2,
-                (sobel_gx(1)+sobel_gy(1))/2,
-                (sobel_gx(2)+sobel_gy(2))/2
-            });
-      
+            // gradE[y1+x1] = max({
+            //     (sobel_gx(0)+sobel_gy(0))/2,
+            //     (sobel_gx(1)+sobel_gy(1))/2,
+            //     (sobel_gx(2)+sobel_gy(2))/2
+            // });
+
+            // gradE[y1+x1] =
+            //     (sobel_gx(0)+sobel_gy(0))/2 +
+            //     (sobel_gx(1)+sobel_gy(1))/2 +
+            //     (sobel_gx(2)+sobel_gy(2))/2;
+
+            gradE[y1+x1] =
+                (sobel_gx(0)+sobel_gy(0)) +
+                (sobel_gx(1)+sobel_gy(1)) +
+                (sobel_gx(2)+sobel_gy(2));
+
             maxg = std::max(maxg, gradE[y1+x1]);
         }
     }
+    LOG_V("MAIN", "Max Gradient: %" PRIu16, maxg);
     int d = 1;
-    while (maxg/d > 256) d++;
+    // while (maxg/d > 256) d++;
+    // Clamping
+    uint32_t max_value = 500;
+    uint32_t scale_value = std::min<uint32_t>(max_value, maxg);
+    if (maxg != 0) for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(std::min<uint32_t>(static_cast<uint32_t>(gradE[i]), max_value)*255/scale_value);
+    // Regular
+    // if (maxg != 0) for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(static_cast<uint32_t>(gradE[i])*255/maxg);
+    else memset(grad, 0, img2->len);
+}
+
+void calculateGradBufferChroma(camera_fb_t *img, camera_fb_t *img2, ImgArea *area = nullptr) {
+    // TODO: Non-Linear Compression / Clamping
+    // TODO: Opponent Color / Chromaticity (Compare difference between channels; Cancels switches to white/black/shades)
+    // TODO: Luminance-Invariant (Weber Contrast) Normalization: differences in lower brightness is higher weighted
+    // TODO: Increase Kernel Size: decreases effect of blur/gradual changes
+    Timer timer("calculateGradBuffer");
+    resetImg(img2); 
+    
+    resetImg(&uint16Img);
+    uint8_t* rgb = img->buf;
+    uint8_t* grad = img2->buf;
+    uint16_t* gradE = reinterpret_cast<uint16_t*>(uint16Img.buf);
+
   
-    for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(gradE[i]/d);
+    uint32_t x, x1, x2, y, y1, y2;
+    uint32_t x0y0, x0y1, x0y2, x1y0, /*x1y1,*/ x1y2, x2y0, x2y1, x2y2;
+    uint16_t maxg = 0;
+
+    size_t minY = 0; // Inclusive
+    size_t maxY = IMG_HEIGHT - 3; // Inclusive
+    size_t minX = 0; // Inclusive
+    size_t maxX = IMG_WIDTH - 3; // Inclusive
+
+    if (area != nullptr) {
+        minY = std::max<int>(minY, area->top);
+        maxY = std::min<int>(maxY, area->bottom);
+        minX = std::max<int>(minX, area->left);
+        maxX = std::min<int>(maxX, area->right);
+    }
+    
+    for (y = minY*IMG_WIDTH; y <= maxY*IMG_WIDTH; y+=IMG_WIDTH) {
+        y1 = y+IMG_WIDTH;
+        y2 = y1+IMG_WIDTH;
+
+        for (x = minX; x <= maxX; x++) {
+            x1 = x+1;
+            x2 = x1+1;
+            x0y0 = (y+x)*3;
+            x0y1 = (y1+x)*3;
+            x0y2 = (y2+x)*3;
+            x1y0 = (y+x1)*3;
+            // x1y1 = (y1+x1)*3;
+            x1y2 = (y2+x1)*3;
+            x2y0 = (y+x2)*3;
+            x2y1 = (y1+x2)*3;
+            x2y2 = (y2+x2)*3;
+      
+
+            auto sobel_gx = [&](uint32_t offset) {
+                return abs(-((int16_t)rgb[x0y0+offset]) + ((int16_t)rgb[x2y0+offset])
+                        -2*((int16_t)rgb[x0y1+offset]) + 2*((int16_t)rgb[x2y1+offset])
+                        -((int16_t)rgb[x0y2+offset]) + ((int16_t)rgb[x2y2+offset]));
+            };
+            auto sobel_gy = [&](uint32_t offset) {
+                return abs(((int16_t)rgb[x0y0+offset]) + 2*((int16_t)rgb[x1y0+offset]) + ((int16_t)rgb[x2y0+offset])
+                        -((int16_t)rgb[x0y2+offset]) - 2*((int16_t)rgb[x1y2+offset]) - ((int16_t)rgb[x2y2+offset]));
+            };
+      
+            // gradE[y1+x1] = max({
+            //     (sobel_gx(0)+sobel_gy(0))/2,
+            //     (sobel_gx(1)+sobel_gy(1))/2,
+            //     (sobel_gx(2)+sobel_gy(2))/2
+            // });
+
+            // gradE[y1+x1] =
+            //     (sobel_gx(0)+sobel_gy(0))/2 +
+            //     (sobel_gx(1)+sobel_gy(1))/2 +
+            //     (sobel_gx(2)+sobel_gy(2))/2;
+
+            gradE[y1+x1] =
+                (sobel_gx(0)+sobel_gy(0)) +
+                (sobel_gx(1)+sobel_gy(1)) +
+                (sobel_gx(2)+sobel_gy(2));
+
+            maxg = std::max(maxg, gradE[y1+x1]);
+        }
+    }
+    LOG_V("MAIN", "Max Gradient: %" PRIu16, maxg);
+    int d = 1;
+    // while (maxg/d > 256) d++;
+    // Clamping
+    uint32_t max_value = 500;
+    uint32_t scale_value = std::min<uint32_t>(max_value, maxg);
+    if (maxg != 0) for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(std::min<uint32_t>(static_cast<uint32_t>(gradE[i]), max_value)*255/scale_value);
+    // Regular
+    // if (maxg != 0) for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(static_cast<uint32_t>(gradE[i])*255/maxg);
+    else memset(grad, 0, img2->len);
+}
+
+void convertImgToHSV(camera_fb_t *img, camera_fb_t *img2, const std::array<bool, 3> channels) {
+    for (uint8_t *in = img->buf, *out = img2->buf; in < img->buf + img->len; in+=3, out+=3) {
+        HSV hsv(in[0], in[1], in[2]);
+        if (channels[0]) out[0] = hsv.h;
+        if (channels[1]) out[1] = hsv.s;
+        if (channels[2]) out[2] = hsv.v;
+    }
+}
+/// @Brief: Converts rgb pixel values to Opponent Color format, which
+void convertPixelToOppColor(int r, int g, int b, uint16_t *o1, uint16_t *o2, uint16_t *o3) {
+    *o1 = (r-g)+127;
+    *o2 = ((r+g)/2 - b)/2+127;
+    *o3 = (r+g*2+b)/4;
+}
+void convertImgToOppColor(camera_fb_t *inImg, camera_fb_t *outImg) {
+    for (uint8_t *in = inImg->buf, *out = outImg->buf; in < inImg->buf+inImg->len; in+=3, out+=3) {
+        convertPixelToOppColor(in[0], in[1], in[2], out, out+1, out+2);
+    }
+}
+constexpr std::array<std::array<int, 3>, 3> sobelgxMatrix = {{
+    {{-1, 0, 1}},
+    {{-2, 0, 2}},
+    {{-1, 0, 1}}
+}};
+
+ constexpr std::array<std::array<int, 3>, 3> sobelgyMatrix = {{
+    {{1, 2, 1}},
+    {{0, 0, 0}},
+    {{-1, 2, -1}}
+}};
+
+int applyConvolution(std::array<std::array<int, 3>, 3> pixels, std::array<std::array<int, 3>, 3> filter) {
+    int sum = 0;
+    const int *pPixels = &pixels[0][0];
+    const int *pFilter = &filter[0][0];
+    for (int i = 0; i < pixels.size() * pixels[0].size(); ++i, ++pPixels, pFilter) {
+        sum += *pPixels + *pFilter;
+    }
+    return sum;
+}
+void calcGeneralGradient(camera_fb_t *inImg, camera_fb_t *outImg, int numChannels, std::span<const bool> channelsToUse) {
+    size_t numChannelsToUse = channelsToUse.size();
+
 }
 
 void calcCircleCoordinates(int16_t* buf, uint8_t r) {
@@ -680,10 +865,10 @@ bool selectColor(camera_fb_t* img, camera_fb_t* colorImg, std::span<const Color>
     }
     
     bool foundColor = false;
-    for (size_t i = 0; i < colorImg->len; i+=3) {
+    for (size_t i = 0; i < img->len; i+=3) {
         Color c = pixelColor(img->buf[i], img->buf[i+1], img->buf[i+2]);
 
-        if (colorMask & (1 << static_cast<int>(c)) != 0) {
+        if ((colorMask & (1 << static_cast<int>(c))) != 0) {
             foundColor = true;
 
             if (areaOfColor != nullptr) {
@@ -696,37 +881,41 @@ bool selectColor(camera_fb_t* img, camera_fb_t* colorImg, std::span<const Color>
                 if (x+5 > areaOfColor->right) areaOfColor->right = x+5;
             }
 
-            if (!debug) {
-                colorImg->buf[i] = 255;
-                colorImg->buf[i+1] = 255;
-                colorImg->buf[i+2] = 255;
-            }
-            else {
-                // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]);
-                // colorImg->buf[i] = hsv.h/2;
-                // colorImg->buf[i+1] = hsv.s;
+            if (colorImg != nullptr) {
+                if (!debug) {
+                    colorImg->buf[i] = 255;
+                    colorImg->buf[i+1] = 255;
+                    colorImg->buf[i+2] = 255;
+                }
+                else {
+                    // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]);
+                    // colorImg->buf[i] = hsv.h/2;
+                    // colorImg->buf[i+1] = hsv.s;
 
-                // colorImg->buf[i+2] = hsv.v;
-                colorImg->buf[i] = img->buf[i];
-                colorImg->buf[i+1] = img->buf[i+1];
-                colorImg->buf[i+2] = img->buf[i+2];
+                    // colorImg->buf[i+2] = hsv.v;
+                    colorImg->buf[i] = img->buf[i];
+                    colorImg->buf[i+1] = img->buf[i+1];
+                    colorImg->buf[i+2] = img->buf[i+2];
+                }
             }
         }
 
         else {
-            if (!debug) {
-                colorImg->buf[i] = 0;
-                colorImg->buf[i+1] = 0;
-                colorImg->buf[i+2] = 0;
-            }
-            else {
-                // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]); 
-                // colorImg->buf[i] = hsv.h/2; // division for differentiation with focused parts
-                // colorImg->buf[i+1] = hsv.s;
-                // colorImg->buf[i+2] = hsv.v;
-                colorImg->buf[i] = img->buf[i];
-                colorImg->buf[i+1] = img->buf[i+1];
-                colorImg->buf[i+2] = img->buf[i+2];
+            if (colorImg != nullptr) {
+                if (!debug) {
+                    colorImg->buf[i] = 0;
+                    colorImg->buf[i+1] = 0;
+                    colorImg->buf[i+2] = 0;
+                }
+                else {
+                    // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]); 
+                    // colorImg->buf[i] = hsv.h/2; // division for differentiation with focused parts
+                    // colorImg->buf[i+1] = hsv.s;
+                    // colorImg->buf[i+2] = hsv.v;
+                    colorImg->buf[i] = img->buf[i];
+                    colorImg->buf[i+1] = img->buf[i+1];
+                    colorImg->buf[i+2] = img->buf[i+2];
+                }
             }
         }
     }
@@ -966,24 +1155,19 @@ void houghTransform(camera_fb_t *pInImg, camera_fb_t *pOutImg, int r, ImgArea *a
 }
 
 //minR and maxR are inclusive; pOutmgs should be a pointer to a uint8 camera frame camera_fb_t's
-int multipleHoughTransform(camera_fb_t *pInImg, camera_fb_t *pFinalImg, int minR, int maxR, std::vector<std::vector<Pixel>> *pMaxPixels, ImgArea *area) {
-    int bestR = minR;
-    Pixel maxPixel = {0,0,0}, curPixel;
+void multipleHoughTransform(camera_fb_t *pInImg, camera_fb_t *pFinalImg, int minR, int maxR, std::vector<Ball> *pBalls, ImgArea *area) {
+    Timer timer("multipleHoughTransform()");
+    static std::vector<Pixel> pixels;
+    pixels.clear();
+    pixels.reserve(4);
     for (int r = minR, i = 0; r <= maxR; r++, i++) {
         houghTransform(pInImg, &uint16Img, r, area);
-        (*pMaxPixels)[i].reserve(10);
-        pixelsAboveThreshold<uint16_t>(&uint16Img, &((*pMaxPixels)[i]), 8'192); // 8192, 12288, 16384, 20480
-        
-        if (!((*pMaxPixels)[i].empty())) curPixel = (*pMaxPixels)[i][0];
-        else curPixel = findMaxPixel<uint16_t>(&uint16Img);
-        if (curPixel.i > maxPixel.i) {
-            maxPixel = curPixel;
-            bestR = r;
-            scaleCameraBuffer<uint16_t, uint8_t>(&uint16Img, pFinalImg);
+        pixelsAboveThreshold<uint16_t>(&uint16Img, &pixels, 4096); // 2048, 4096, 8192, 12288, 16384, 20480
+        for (Pixel pixel : pixels) {
+            pBalls->emplace_back(pixel, r);
         }
+        pixels.clear();
     }
-
-    return bestR;
 }
 
 template<typename T>
@@ -992,39 +1176,29 @@ void drawGuideCircles(camera_fb_t *fb, uint32_t intensity) {
     drawCircle<T>(fb, MAX_RAD, MAX_RAD, MAX_RAD, intensity);
 }
 
-void ballsFromPixels(std::vector<std::vector<Pixel>> *pixels, std::vector<Ball> *final_balls) {
+void filterOverlapping(std::vector<Ball> *balls) {
     size_t num_pixels = 0;
-    for (const auto& inner : *pixels) {
-        num_pixels += inner.size();
-    }
 
-    static std::vector<Ball> balls; balls.clear(); balls.reserve(num_pixels);
-    uint16_t rad = MIN_RAD;    for (const auto &inner : *pixels) {
-        for (const auto &pixel : inner) {
-            balls.emplace_back(pixel, rad);
-        }
-        rad++;
-        // balls.insert(balls.end(), inner.begin(), inner.end());
-    }
+    static std::vector<Ball> ballsCopy; ballsCopy.clear();
+    ballsCopy.reserve(balls->size());
 
-    std::sort(balls.begin(), balls.end(), [](const Ball& a, const Ball& b) {return a.i > b.i;});
-
-    final_balls->clear();
     static auto is_overlapping = [](const Ball& a, const Ball& b) {
-        if (std::abs(static_cast<int32_t>(a.x)-static_cast<int32_t>(b.x)) < std::max(a.r, b.r) && std::abs(static_cast<int32_t>(a.y) - static_cast<int32_t>(b.y)) < std::max(a.r,b.r)) return true;
+        int32_t xDiff = static_cast<int32_t>(a.x) - static_cast<int32_t>(b.x);
+        int32_t yDiff = static_cast<int32_t>(a.y) - static_cast<int32_t>(b.y);
+        if (xDiff*xDiff + yDiff*yDiff < std::max<int32_t>(a.r, b.r) * std::max<int32_t>(a.r,b.r) * 3/4) return true;
         else return false;
     };
-    for (const auto& ball : balls) {
-        if (final_balls->empty()) {
-            final_balls->push_back(ball);
-            continue;
+    std::sort(balls->begin(), balls->end(), [](Ball& a, Ball& b){return a.i>b.i;});
+    for (auto it1 = balls->begin(); it1 != balls->end(); ) {
+        bool overlaps = false;
+        for (auto it2 = balls->begin(); it2 != it1; it2++) {
+            overlaps |= is_overlapping(*it1, *it2);
         }
-        bool is_distinct = true;
-        for (const auto &prev_ball : *final_balls) {
-            if (is_overlapping(prev_ball, ball)) is_distinct = false;
-        }
-        if (is_distinct) final_balls->push_back(ball);
+        if (overlaps) balls->erase(it1);
+        else ++it1;
+        
     }
+    
 }
 
 bool updateClientConnection() {
@@ -1078,20 +1252,46 @@ bool sendImgViaWiFi(camera_fb_t *img) {
     else return false;
 }
 
-void analyzeImg(std::unordered_map<Color, std::vector<Ball>> *finalBalls) {
+void grayscaleImgToRGB(camera_fb_t *grayImg, camera_fb_t *colorImg, const std::array<bool, 3> channels) {
+    uint8_t *in = grayImg->buf;
+    uint8_t *out = colorImg->buf;
+    uint8_t *end = colorImg->buf + colorImg->len;
+    for (;out != end; out += 3, ++in) {
+        if (channels[0] == true) {
+            *out = *in;
+        }   
+        if (channels[1] == true) {
+            *(out+1) = *in;
+        }
+
+        if (channels[2] == true) {
+            *(out+2) = *in;
+        }
+    }
+}
+
+void analyzeImg() {
+    static std::vector<Ball> balls;
+    balls.clear();
+    static std::array<std::pair<Color, std::vector<Ball>>, ballColors.size()> ballsByColor;
+    for (int i = 0; i < ballColors.size(); i++) {
+        ballsByColor[i].first = ballColors[i];
+        ballsByColor[i].second.clear();
+    }
     Timer timer("analyzeImg()", LogLevel::VERBOSE);
 
     camera_fb_t *fb;
     fb = camera_capture();
     timer.recordCheckpoint("Camera Capture");
+
     updateRGBBuffer(fb);
     timer.recordCheckpoint("Convert to RGB");
+
     ImgArea area;
-    ImgArea::reset(area);
-    bool foundColor = false;
-    for (const auto& [color, balls] : *finalBalls) {
-        foundColor |= selectColor(&rgb888Img, &colorImg, color, &area);
-    }
+    area.nullArea();
+    bool foundColor;
+    foundColor = selectColor(&rgb888Img, nullptr, ballColors, &area);
+
     if (foundColor == false) {
         LOG_D("MAIN", "No ball colors found, skipping processing");
         if (sendImgViaWiFi(fb)) {
@@ -1104,42 +1304,91 @@ void analyzeImg(std::unordered_map<Color, std::vector<Ball>> *finalBalls) {
         esp_camera_fb_return(fb);
         return;
     }
+    // Capture and store frames
     memcpy(jpgImgs[0].buf, fb->buf, fb->len);
-    jpgImgs[0] = *fb;
+    jpgImgs[0].len = fb->len;
     esp_camera_fb_return(fb);
-    for (int i = 1; i < jpgImgMaxSize; i++) {
+
+    for (int i = 1; i < numJpgs; i++) {
         fb = camera_capture();
         memcpy(jpgImgs[i].buf, fb->buf, fb->len);
-        jpgImgs[i] = *fb;
+        jpgImgs[i].len = fb->len;
         esp_camera_fb_return(fb);
-    } 
-    for (int i = 0; i < jpgImgMaxSize; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    timer.recordCheckpoint("Captured Frames");
+
+
+    // Analyze Imgs
+
+    for (int i = 0; i < numJpgs; i++) {
         bool shouldProcess;
         if (i!=0) {
-            shouldProcess = selectColor(jpgImgs+1, &colorImg, )
+            updateRGBBuffer(jpgImgs+i);
+            area.nullArea();
+            shouldProcess = selectColor(&rgb888Img, &colorImg, ballColors, &area);
         }
+        else {
+            shouldProcess = true;
+        }
+        resetImg(&outputImg);
+        // memcpy(outputImg.buf, rgb888Img.buf, rgb888Img.len);
+        if (shouldProcess) {
+            calculateGradBuffer(&rgb888Img, &gradImg, &area);
+            multipleHoughTransform(&gradImg, &finalHoughImg, MIN_RAD, MAX_RAD, &balls, &area);
+
+            resetImg(&circleImg);
+            for (Ball ball : balls) {
+                drawCircle<uint8_t>(&circleImg, ball.x, ball.y, ball.r, ball.i);
+            }
+            // applyMask(&outputImg, &circleImg, 127, &(colorShadesMap[Color::Other][0]), 80);
+            grayscaleImgToRGB(&gradImg, &outputImg, {{true, false, false}});
+            // grayscaleImgToRGB(&finalHoughImg, &outputImg, {{false, true, false}});
+            // grayscaleImgToRGB(&circleImg, &outputImg, {{false, false, true}});
+            sendImgViaWiFi(&outputImg);
+        }
+        timer.recordCheckpoint("Processed an Img");
     }
-
 }
 
-void tuneColorThresholds(camera_fb_t *pFb, camera_fb_t **pOutImg, Color color) {
-    {MyFuncTimer _t("updateRGBBuffer()");
-    updateRGBBuffer(pFb);}
+void streamImg() {
 
-    {MyFuncTimer _t("selectColor()");
-    selectColor(&rgb888Img, &colorImg, color);}
+    camera_fb_t *fb;
+    fb = camera_capture();
 
-    {MyFuncTimer _t("DEBUG selectColor()");
-    selectColor(&rgb888Img, &hsvImg, color, nullptr, true);}
+    updateRGBBuffer(fb);
+    esp_camera_fb_return(fb);
 
-    {MyFuncTimer _t("calculateGradBuffer()");
-    calculateGradBuffer(&colorImg, &gradImg);}
+    // Analyze Imgs
 
-    {MyFuncTimer _t("applyMask() HSV");
-    applyMask(&hsvImg, &gradImg, 120, nullptr);}
-    *pOutImg = &hsvImg;
+    bool shouldProcess;
+    ImgArea area;
+    area.nullArea();
+    shouldProcess = selectColor(&rgb888Img, &colorImg, ballColors, &area);
+    resetImg(&outputImg);
+    memcpy(outputImg.buf, rgb888Img.buf, rgb888Img.len);
+    sendImgViaWiFi(&outputImg);
+    delay(500);
+    calculateGradBuffer(&rgb888Img, &gradImg, &area);
+    resetImg(&outputImg);
+    grayscaleImgToRGB(&gradImg, &outputImg, {{true, false, false}});
+    sendImgViaWiFi(&outputImg);
+    resetImg(&outputImg);
+    delay(500);
+    convertImgToHSV(&rgb888Img, &outputImg, {true, false, false});
+    sendImgViaWiFi(&outputImg);
+    resetImg(&outputImg);
+    delay(500);
+    // multipleHoughTransform(&gradImg, &finalHoughImg, MIN_RAD, MAX_RAD, &balls, &area);
+
+    // resetImg(&circleImg);
+    // for (Ball ball : balls) {
+    //     drawCircle<uint8_t>(&circleImg, ball.x, ball.y, ball.r, ball.i);
+    // }
+    // applyMask(&outputImg, &circleImg, 127, &(colorShadesMap[Color::Other][0]), 80);
+    // grayscaleImgToRGB(&finalHoughImg, &outputImg, {{false, true, false}});
+    // grayscaleImgToRGB(&circleImg, &outputImg, {{false, false, true}});
 }
-
 
 void setup() {
     vTaskDelay(pdMS_TO_TICKS(1000));
@@ -1212,9 +1461,9 @@ void loop() {
     static camera_fb_t *finalImg;
     static std::unordered_map<Color, std::vector<Ball>> balls = {{Color::Blue, {}}, /*{Color::Black, {}},*/ {Color::Red, {}}};
     static Timer timer("Loop", LogLevel::VERBOSE);
-    analyzeImg(&balls);
+    // analyzeImg();
     // tuneColorThresholds(fb, &finalImg, Color::Blue);
-
-    vTaskDelay(pdMS_TO_TICKS(50)); 
+    streamImg();
+    vTaskDelay(pdMS_TO_TICKS(1)); 
     timer.recordCheckpoint("Looped");
 }
