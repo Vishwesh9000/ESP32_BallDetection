@@ -21,6 +21,8 @@
 
 #include "esp_log.h"
 
+#include "ethernet_logic.cpp"
+
 #define IMG_WIDTH 320
 #define IMG_HEIGHT 240
 
