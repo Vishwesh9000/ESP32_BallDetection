@@ -1068,6 +1068,8 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     static bool initArray = false;
     static std::unordered_map<Color, std::vector<int>> ballCounts;
     static std::unordered_map<Color, int> curBallCount;
+    static int redCount = 0;
+    static int blackCount = 0;
     if (!initArray) {
         for (auto [color, _] : *pFinal_balls) {
             ballCounts[color] = {};
@@ -1128,6 +1130,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
         }
     }
     timer.recordCheckpoint("Image Processing Done");
+    
 
     //Update tracker
     int totalBalls = 0;
@@ -1144,6 +1147,22 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
                 std::sort(balls.begin(), balls.end());
                 Serial.printf("Final %.*s: %d", colorStringMap[color].size(), colorStringMap[color].data(), balls[balls.size()/2]);
                 sendLogViaWiFi("Final %.*s: %d", colorStringMap[color].size(), colorStringMap[color].data(), balls[balls.size()/2]);
+            }
+
+            if (redCount == ballCounts[Color::Red][ballCounts[Color::Red].size()/2]) {
+                Serial.println("//////////////////////Red Matches");
+            }
+            else {
+                Serial.println("||||||||||||||||||||||Red doesn't Match");
+            }
+            if (blackCount == ballCounts[Color::Black][ballCounts[Color::Black].size()/2]) {
+                Serial.println("//////////////////////Black Matches");
+            }
+            else {
+                Serial.println("||||||||||||||||||||||Black doesn't Match");
+            }
+
+            for (auto& [color, balls] : ballCounts) {
                 balls.clear();
             }
             detectedBalls = false;
@@ -1160,6 +1179,19 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     drawGuideCircles<uint8_t>(&circleImg, 200);
     applyMask(&outputImg, &circleImg, 120, &(colorShadesMap[Color::Other][1]), 50);
     *pOutImg = &outputImg;
+
+    bool boxIsA = plc.getBool(4);
+    
+    if (boxIsA) {
+        redCount = plc.readInt(0);
+        blackCount = plc.readInt(2);
+    }
+    else {
+        redCount = plc.readInt(1);
+        blackCount = plc.readInt(3);
+    }
+    if (redCount != ballCounts)
+
 }
 
 void tuneColorThresholds(camera_fb_t *pFb, camera_fb_t **pOutImg, Color color) {
@@ -1243,6 +1275,7 @@ void setup() {
 
     server.begin();
     Serial.println("TCP Server started.");
+    plc.begin();
 }
 
 void loop() {
