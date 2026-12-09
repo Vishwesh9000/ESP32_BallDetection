@@ -1149,13 +1149,21 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
                 sendLogViaWiFi("Final %.*s: %d", colorStringMap[color].size(), colorStringMap[color].data(), balls[balls.size()/2]);
             }
 
-            if (redCount == ballCounts[Color::Red][ballCounts[Color::Red].size()/2]) {
+            auto ballVec = &(ballCounts[Color::Red]);
+            int ballCount = 0;
+            if (ballVec->empty()) ballCount = 0;
+            else ballCount = (*ballVec)[ballVec->size()/2];
+            if (redCount == ballCount) {
                 Serial.println("//////////////////////Red Matches");
             }
             else {
                 Serial.println("||||||||||||||||||||||Red doesn't Match");
             }
-            if (blackCount == ballCounts[Color::Black][ballCounts[Color::Black].size()/2]) {
+
+            ballVec = &(ballCounts[Color::Blue]);
+            if (ballVec->empty()) ballCount = 0;
+            else ballCount = (*ballVec)[ballVec->size()/2];
+            if (blackCount == ballCount) {
                 Serial.println("//////////////////////Black Matches");
             }
             else {
