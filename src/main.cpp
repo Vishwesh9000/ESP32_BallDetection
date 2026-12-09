@@ -1063,7 +1063,7 @@ bool sendImgViaWiFi(camera_fb_t *img) {
 }
 
 void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Color, std::vector<Ball>> *pFinal_balls) {
-    Timer timer("analyzeImg()");
+    // Timer timer("analyzeImg()");
 
     static bool initArray = false;
     static std::unordered_map<Color, std::vector<int>> ballCounts;
@@ -1081,9 +1081,9 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     int bestR;
     resetImg(&circleImg);
 
-    timer.recordCheckpoint("setup");
+    // timer.recordCheckpoint("setup");
     updateRGBBuffer(pFb);
-    timer.recordCheckpoint("updateRGBBuffer");
+    // timer.recordCheckpoint("updateRGBBuffer");
 
     memcpy(outputImg.buf, rgb888Img.buf, rgb888Img.len);
 
@@ -1094,14 +1094,14 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
         ImgAreaOfInterest areaOfInterest;
         bool foundColor = selectColor(&rgb888Img, &colorImg, color, &areaOfInterest);
         LOG_V("MAIN", "T:%d B: %d L: %d R:%d\n", areaOfInterest.top, areaOfInterest.bottom, areaOfInterest.left, areaOfInterest.right);
-        timer.recordCheckpoint("selectColor");
+        // timer.recordCheckpoint("selectColor");
 
         if (foundColor) {
             calculateGradBuffer(&colorImg, &gradImg, &areaOfInterest);
-            timer.recordCheckpoint("calcGradBuffer");
+            // timer.recordCheckpoint("calcGradBuffer");
 
             bestR = multipleHoughTransform(&gradImg, &finalHoughImg, MIN_RAD, MAX_RAD, &maxPixels, &areaOfInterest); //TODO: consider balls from multiple rads
-            timer.recordCheckpoint("multipleHoughTransform");
+            // timer.recordCheckpoint("multipleHoughTransform");
 
             if (!maxPixels[bestR-MIN_RAD].empty()) {
                 ballsFromPixels(&maxPixels, &balls);
@@ -1119,7 +1119,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
 
 
         resetImg(&circleImg);
-        timer.recordCheckpoint("Color loop done");
+        // timer.recordCheckpoint("Color loop done");
     }
     Serial.println("Balls:");
     for (const auto& [color, balls] : *pFinal_balls) {
@@ -1129,7 +1129,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
             Serial.printf("\t\t(%d,%d): %d\n", ball.x, ball.y, ball.i);
         }
     }
-    timer.recordCheckpoint("Image Processing Done");
+    // timer.recordCheckpoint("Image Processing Done");
 
 
     //Update tracker
@@ -1183,7 +1183,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     else {
         detectedBalls = true;
     }
-    timer.recordCheckpoint("Tracking");
+    // timer.recordCheckpoint("Tracking");
     drawGuideCircles<uint8_t>(&circleImg, 200);
     applyMask(&outputImg, &circleImg, 120, &(colorShadesMap[Color::Other][1]), 50);
     *pOutImg = &outputImg;
@@ -1202,20 +1202,15 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
 }
 
 void tuneColorThresholds(camera_fb_t *pFb, camera_fb_t **pOutImg, Color color) {
-    {MyFuncTimer _t("updateRGBBuffer()");
-    updateRGBBuffer(pFb);}
+    updateRGBBuffer(pFb);
 
-    {MyFuncTimer _t("selectColor()");
-    selectColor(&rgb888Img, &colorImg, color);}
+    selectColor(&rgb888Img, &colorImg, color);
 
-    {MyFuncTimer _t("DEBUG selectColor()");
-    selectColor(&rgb888Img, &hsvImg, color, nullptr, true);}
+    selectColor(&rgb888Img, &hsvImg, color, nullptr, true);
 
-    {MyFuncTimer _t("calculateGradBuffer()");
-    calculateGradBuffer(&colorImg, &gradImg);}
+    calculateGradBuffer(&colorImg, &gradImg);
 
-    {MyFuncTimer _t("applyMask() HSV");
-    applyMask(&hsvImg, &gradImg, 120, nullptr);}
+    applyMask(&hsvImg, &gradImg, 120, nullptr);
     *pOutImg = &hsvImg;
 }
 
@@ -1288,14 +1283,14 @@ void setup() {
 void loop() {
     static camera_fb_t *finalImg;
     static std::unordered_map<Color, std::vector<Ball>> balls = {{Color::Blue, {}}, /*{Color::Black, {}},*/ {Color::Red, {}}};
+    Serial.println("LOOP Start");
 
-    MyFuncTimer _t("LOOP");
     // ESP_LOGI(CAM, "LOOPING");
     ESP_LOGV(CAM, "cam_task stack watermark: %d bytes\n", uxTaskGetStackHighWaterMark(NULL));
 
     camera_fb_t *fb;
-    {MyFuncTimer _t("camera_capture()");
-    fb = camera_capture();}
+
+    fb = camera_capture();
     analyzeImg(fb, &finalImg, &balls);
     // tuneColorThresholds(fb, &finalImg, Color::Blue);
 
