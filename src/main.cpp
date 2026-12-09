@@ -21,7 +21,7 @@
 
 #include "esp_log.h"
 
-#include "ethernet_logic.cpp"
+#include "ethernet_logic.h"
 
 #define IMG_WIDTH 320
 #define IMG_HEIGHT 240
@@ -60,7 +60,7 @@ static camera_config_t camera_config = {
     .ledc_channel = LEDC_CHANNEL_0,
 
     .pixel_format = PIXFORMAT_JPEG, //YUV422,GRAYSCALE,RGB565,JPEG
-    .frame_size = FRAMESIZE_QVGA, //QQVGA-UXGA, For ESP32, do not use sizes above QVGA when not JPEG. 
+    .frame_size = FRAMESIZE_QVGA, //QQVGA-UXGA, For ESP32, do not use sizes above QVGA when not JPEG.
                                   // The performance of the ESP32-S series has improved a lot, but JPEG mode always gives better frame rates.
 
     .jpeg_quality = 5, //0-63, for OV series camera sensors, lower number means higher quality
@@ -144,7 +144,7 @@ struct HSV {
     int s=0; //[0-255]: saturation, vividness
     int v=0; //[0-255]: value, brightness
     HSV(int r, int g, int b) {
-        v = max({r,g,b}); 
+        v = max({r,g,b});
         int v_min = min({r,g,b});
         int delta = v-v_min;
 
@@ -241,7 +241,7 @@ void init_camera(){
 
 camera_fb_t* camera_capture(){
     camera_fb_t * fb = esp_camera_fb_get();
-  
+
     while (!fb) {
         ESP_LOGE(CAM, "Camera Capture Failed");
         delay(5000);
@@ -252,7 +252,7 @@ camera_fb_t* camera_capture(){
 }
 
 void logErrorAndRestart(const char* s) {
-    ESP_LOGE(ERROR, "%s", s); 
+    ESP_LOGE(ERROR, "%s", s);
     vTaskDelay(pdMS_TO_TICKS(10000));
     ESP.restart();
 }
@@ -280,7 +280,7 @@ void updateRGBBuffer(camera_fb_t *fb) {
         Serial.println("Formatting Failed");
         delay(2000);
     }
-  
+
 }
 
 void swapRBchannels(camera_fb_t *fb) {
@@ -399,7 +399,7 @@ void printImg(camera_fb_t* img) {
                 break;
             }
         }
-        
+
         i = 0;
         for (int32_t x = 0; x <= lastChar; x++) {
             if (img->format == PIXFORMAT_RGB888) {
@@ -486,7 +486,7 @@ void convertToGrayScale(camera_fb_t *pIn, camera_fb_t *pOut, bool weighted=false
     if (pIn->len != 3*pIn->width*pIn->height || pOut->len != pOut->width*pOut->height || pOut->width != pIn->width || pOut->height != pIn->height) {
         logErrorAndRestart("Invalid params passed to convertToGrayscale()");
     }
-    for (uint8_t *r = pIn->buf, *g=pIn->buf+1, *b=pIn->buf+2, *out = pOut->buf; 
+    for (uint8_t *r = pIn->buf, *g=pIn->buf+1, *b=pIn->buf+2, *out = pOut->buf;
             r-pIn->buf < pIn->len; r+=3, g+=3, b+=3, out++) {
 
         *out = (*r+*b+*g)/3;
@@ -515,18 +515,18 @@ void applyMask(camera_fb_t* pInImg, camera_fb_t *pMaskImg, int threshold, const 
             }
         }
     }
-} 
+}
 
 
 void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgAreaOfInterest *area = nullptr) {
-    resetImg(img2); 
-    
+    resetImg(img2);
+
     resetImg(&uint16Img);
     uint8_t* rgb = img->buf;
     uint8_t* grad = img2->buf;
     uint16_t* gradE = reinterpret_cast<uint16_t*>(uint16Img.buf);
 
-  
+
     uint32_t x, x1, x2, y, y1, y2;
     uint32_t x0y0, x0y1, x0y2, x1y0, /*x1y1,*/ x1y2, x2y0, x2y1, x2y2;
     uint16_t maxg = 0;
@@ -542,7 +542,7 @@ void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgAreaOfInterest 
         minX = std::max<int>(minX, area->left);
         maxX = std::min<int>(maxX, area->right);
     }
-    
+
     for (y = minY*IMG_WIDTH; y <= maxY*IMG_WIDTH; y+=IMG_WIDTH) {
         y1 = y+IMG_WIDTH;
         y2 = y1+IMG_WIDTH;
@@ -559,7 +559,7 @@ void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgAreaOfInterest 
             x2y0 = (y+x2)*3;
             x2y1 = (y1+x2)*3;
             x2y2 = (y2+x2)*3;
-      
+
 
             auto sobel_gx = [&](uint32_t offset) {
                 return abs(-((int16_t)rgb[x0y0+offset]) + ((int16_t)rgb[x2y0+offset])
@@ -570,19 +570,19 @@ void calculateGradBuffer(camera_fb_t *img, camera_fb_t *img2, ImgAreaOfInterest 
                 return abs(((int16_t)rgb[x0y0+offset]) + 2*((int16_t)rgb[x1y0+offset]) + ((int16_t)rgb[x2y0+offset])
                         -((int16_t)rgb[x0y2+offset]) - 2*((int16_t)rgb[x1y2+offset]) - ((int16_t)rgb[x2y2+offset]));
             };
-      
+
             gradE[y1+x1] = max({
                 (sobel_gx(0)+sobel_gy(0))/2,
                 (sobel_gx(1)+sobel_gy(1))/2,
                 (sobel_gx(2)+sobel_gy(2))/2
             });
-      
+
             maxg = std::max(maxg, gradE[y1+x1]);
         }
     }
     int d = 1;
     while (maxg/d > 256) d++;
-  
+
     for (int i = 0; i < img2->len; i++) grad[i] = static_cast<uint8_t>(gradE[i]/d);
 }
 
@@ -627,16 +627,16 @@ void calcCircleCoordinates(int16_t* buf, uint8_t r) {
 }
 
 Color pixelColor(int r, int g, int b) {
-    // if (r > 120 && r-max(g, b) > 50) { 
+    // if (r > 120 && r-max(g, b) > 50) {
     //   return Color::Red;
     // }
-    // if (max({r,g,b}) < 70 && abs(max({r,g,b})-min({r,g,b})) < 12) { 
+    // if (max({r,g,b}) < 70 && abs(max({r,g,b})-min({r,g,b})) < 12) {
     //   return Color::Black;
-    // } 
+    // }
     // if (r == max({r,g,b}) && r - max(g,b) > 10) {
     //   return Color::Brown;
     // }
-    
+
     // return Color::Other;
     HSV hsv(r,g,b);
     // if (IN_RANGE(hsv.h, 240, 360)) return Color::Blue;
@@ -646,11 +646,11 @@ Color pixelColor(int r, int g, int b) {
     if (IN_RANGE(hsv.h, 240, 360) && hsv.s > 90) return Color::Blue; //Good on FMS 2 LEDs
     if (IN_RANGE(hsv.h, 45, 80) && hsv.s > 50 && IN_RANGE(hsv.v, 90, 190) && r > 110) return Color::Red;
     if (hsv.v < 60 && hsv.s < 60) return Color::Black;
-    
 
 
 
-    
+
+
 
     return Color::Other;
 }
@@ -707,7 +707,7 @@ bool selectColor(camera_fb_t* img, camera_fb_t* colorImg, Color color, ImgAreaOf
                 colorImg->buf[i+2] = 0;
             }
             else {
-                // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]); 
+                // HSV hsv(img->buf[i], img->buf[i+1], img->buf[i+2]);
                 // colorImg->buf[i] = hsv.h/2; // division for differentiation with focused parts
                 // colorImg->buf[i+1] = hsv.s;
                 // colorImg->buf[i+2] = hsv.v;
@@ -774,10 +774,10 @@ void drawCircle(camera_fb_t *fb, int cx, int cy, int r, uint32_t intensity) {
         vTaskDelay(pdMS_TO_TICKS(10000));
         ESP.restart();
     }
-  
+
 
     int height = fb->height, width = fb->width;
-  
+
     if (cy-r >= 0 && cy+r < height && cx-r >= 0 && cx+r < fb->width) {
         // No chance of out of bounds
 
@@ -797,7 +797,7 @@ void drawCircle(camera_fb_t *fb, int cx, int cy, int r, uint32_t intensity) {
                 break;
             }
 
-            
+
             addToPixelIntensity<T>(&gray[(width) * (cy+buf[i]) + cx+i]    , intensity);
             addToPixelIntensity<T>(&gray[(width) * (cy+i)    + cx+buf[i]] , intensity);
             addToPixelIntensity<T>(&gray[(width) * (cy-i)    + cx+buf[i]] , intensity);
@@ -807,7 +807,7 @@ void drawCircle(camera_fb_t *fb, int cx, int cy, int r, uint32_t intensity) {
             addToPixelIntensity<T>(&gray[(width) * (cy+i)    + cx-buf[i]] , intensity);
             addToPixelIntensity<T>(&gray[(width) * (cy+buf[i]) + cx-i]    , intensity);
 
-      
+
         }
     }
     else {
@@ -928,7 +928,7 @@ void houghTransform(camera_fb_t *pInImg, camera_fb_t *pOutImg, int r, ImgAreaOfI
         vTaskDelay(pdMS_TO_TICKS(10000));
         ESP.restart();
     }
-    
+
     uint8_t *inBuf = pInImg->buf;
 
     size_t minY = 0;
@@ -942,7 +942,7 @@ void houghTransform(camera_fb_t *pInImg, camera_fb_t *pOutImg, int r, ImgAreaOfI
         minX = std::max<int>(minX, area->left);
         maxX = std::min<int>(maxX, area->right);
     }
-  
+
     for (int y = minY*pInImg->width; y <= maxY*pInImg->width; y+=pInImg->width) {
         for (int x = minX; x <= maxX; x++) {
             if (inBuf[y+x] > 0) {
@@ -960,7 +960,7 @@ int multipleHoughTransform(camera_fb_t *pInImg, camera_fb_t *pFinalImg, int minR
         houghTransform(pInImg, &uint16Img, r, area);
         (*pMaxPixels)[i].reserve(10);
         pixelsAboveThreshold<uint16_t>(&uint16Img, &((*pMaxPixels)[i]), 8'192); // 8192, 12288, 16384, 20480
-        
+
         if (!((*pMaxPixels)[i].empty())) curPixel = (*pMaxPixels)[i][0];
         else curPixel = findMaxPixel<uint16_t>(&uint16Img);
         if (curPixel.i > maxPixel.i) {
@@ -1076,8 +1076,8 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
         }
         initArray = true;
     }
-    
-    static std::vector<std::vector<Pixel>> maxPixels(MAX_RAD-MIN_RAD+1); 
+
+    static std::vector<std::vector<Pixel>> maxPixels(MAX_RAD-MIN_RAD+1);
     int bestR;
     resetImg(&circleImg);
 
@@ -1086,7 +1086,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     timer.recordCheckpoint("updateRGBBuffer");
 
     memcpy(outputImg.buf, rgb888Img.buf, rgb888Img.len);
-    
+
     Serial.println("Pixels:");
     for (auto& [color, balls] : *pFinal_balls) {
         balls.clear();
@@ -1116,7 +1116,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
         else {
             LOG_I("MAIN", "No color found. Skipped vision algorighthms");
         }
-        
+
 
         resetImg(&circleImg);
         timer.recordCheckpoint("Color loop done");
@@ -1130,7 +1130,7 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
         }
     }
     timer.recordCheckpoint("Image Processing Done");
-    
+
 
     //Update tracker
     int totalBalls = 0;
@@ -1181,16 +1181,15 @@ void analyzeImg(camera_fb_t* pFb, camera_fb_t **pOutImg, std::unordered_map<Colo
     *pOutImg = &outputImg;
 
     bool boxIsA = plc.getBool(4);
-    
+
     if (boxIsA) {
-        redCount = plc.readInt(0);
-        blackCount = plc.readInt(2);
+        redCount = plc.getInt(0);
+        blackCount = plc.getInt(2);
     }
     else {
-        redCount = plc.readInt(1);
-        blackCount = plc.readInt(3);
+        redCount = plc.getInt(1);
+        blackCount = plc.getInt(3);
     }
-    if (redCount != ballCounts)
 
 }
 
@@ -1225,14 +1224,14 @@ void setup() {
 
     if (psramFound())   ESP_LOGD(CAM, "PSRAM initialized correctly");
     else {
-        ESP_LOGW(CAM, "PSRAM not available"); 
-        delay(10000); 
+        ESP_LOGW(CAM, "PSRAM not available");
+        delay(10000);
         ESP.restart();
     }
 
     ESP_LOGD(CAM, "Allocating Img Buffers");
     allocate_camera_fbs({&rgb888Img, &colorImg, &grayImg, &gradImg, &uint16Img, &hsvImg, &circleImg, &finalHoughImg, &outputImg});
-    
+
     ESP_LOGD(CAM, "Allocating circle buffers");
     circleCoordinates = (int16_t**) ps_malloc((MAX_RAD-MIN_RAD+1)*sizeof(int16_t*));
     if (circleCoordinates == NULL) {
@@ -1255,7 +1254,7 @@ void setup() {
 
     ESP_LOGD(CAM, "Allocated all buffers");
     checkMem("After Allocation", 1);
-    
+
     init_camera();
     sensor_t *s = esp_camera_sensor_get();
     s->set_vflip(s, 1);
@@ -1304,6 +1303,6 @@ void loop() {
     }
 
     esp_camera_fb_return(fb);
-    vTaskDelay(pdMS_TO_TICKS(50)); 
+    vTaskDelay(pdMS_TO_TICKS(50));
     checkMem("After Delay");
 }

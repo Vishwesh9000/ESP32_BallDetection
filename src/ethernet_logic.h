@@ -379,11 +379,11 @@ private:
 // Your Clean Main Code
 // =========================================================================
 SimplePLC plc;
-void setup() {
+void setup_ex() {
   Serial.begin(115200);
   plc.begin();  // Starts Ethernet & PLC polling in the background!
 }
-void loop() {
+void loop_ex() {
   if (!plc.isConnected()) {
     Serial.println("Waiting for PLC connection...");
     delay(500);
