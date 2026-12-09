@@ -1,5 +1,5 @@
 #include "Arduino.h"
-#define CAMERA_MODEL_WROVER_KIT
+#define CAMERA_MODEL_ESP32_S3
 #include "esp_camera.h"
 #include "camera_pins.h"
 

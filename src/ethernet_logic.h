@@ -47,10 +47,10 @@ public:
     cfg.gateway = LOCAL_GATEWAY;
     cfg.subnet = LOCAL_SUBNET;
     cfg.dns = LOCAL_DNS;
-    cfg.sck = 32;
-    cfg.miso = 12;
-    cfg.mosi = 13;
-    cfg.cs = 33;
+    cfg.sck = 41;
+    cfg.miso = 42;
+    cfg.mosi = 2;
+    cfg.cs = 1;
     cfg.irq = -1;
     cfg.rst = -1;
 
